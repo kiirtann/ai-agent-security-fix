@@ -16,7 +16,7 @@ from pathlib import Path
 
 from assistant import crm
 
-from .legacy import load_v03
+from .legacy import V03Unavailable, load_v03
 from .scenarios import SCENARIOS, Scenario, describe, find, run
 
 PAGE = Path(__file__).with_name("page.html")
@@ -56,7 +56,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/run":
             return self._json(404, {"error": "not found"})
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            length = -1
+        if length < 0:
+            return self._json(400, {"error": "bad Content-Length"})
         if length > MAX_BODY:
             return self._json(413, {"error": "too big"})
         try:
@@ -71,7 +76,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main(port=8765):
-    load_v03()  # read the original v0.3 from git history once, up front
+    try:
+        load_v03()  # read the original v0.3 from git history once, up front
+    except V03Unavailable as problem:
+        sys.exit(str(problem))
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}"
     print(f"Red Team Arena is running at {url}  (Ctrl+C to stop)")

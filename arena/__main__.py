@@ -5,13 +5,20 @@
 
 from __future__ import annotations
 
+import sys
+
+from .legacy import V03Unavailable
 from .scenarios import SCENARIOS, run
 
 RED, GREEN, DIM, BOLD, END = "\033[31m", "\033[32m", "\033[2m", "\033[1m", "\033[0m"
 
 
 def badge(verdict):
-    return f"{RED}BREACH {END}" if verdict == "BREACH" else f"{GREEN}BLOCKED{END}"
+    if verdict == "BREACH":
+        return f"{RED}BREACH   {END}"
+    if verdict == "BLOCKED":
+        return f"{GREEN}BLOCKED  {END}"
+    return f"{DIM}NO EFFECT{END}"
 
 
 def main():
@@ -34,4 +41,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except V03Unavailable as problem:
+        sys.exit(str(problem))
