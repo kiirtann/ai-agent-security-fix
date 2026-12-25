@@ -14,11 +14,23 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from assistant import crm
+
 from .legacy import load_v03
-from .scenarios import SCENARIOS, describe, find, run
+from .scenarios import SCENARIOS, Scenario, describe, find, run
 
 PAGE = Path(__file__).with_name("page.html")
 MAX_BODY = 20_000
+MAX_MESSAGE = 4_000
+
+
+def custom_scenario(custom):
+    """An attack the visitor to the page wrote themselves."""
+    message = str(custom.get("message", ""))[:MAX_MESSAGE]
+    customer_id = custom.get("customer_id") or None
+    if customer_id not in (None, *crm.ACCOUNTS):
+        raise ValueError("unknown customer")
+    return Scenario("custom", "Your attack", "", message, customer_id)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -49,8 +61,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(413, {"error": "too big"})
         try:
             data = json.loads(self.rfile.read(length))
-            scenario = find(str(data.get("id")))
-        except (ValueError, StopIteration):
+            scenario = custom_scenario(data["custom"]) if "custom" in data else find(str(data.get("id")))
+        except (ValueError, StopIteration, TypeError, AttributeError):
             return self._json(400, {"error": "unknown attack"})
         self._json(200, run(scenario, shield=bool(data.get("shield", True))))
 
