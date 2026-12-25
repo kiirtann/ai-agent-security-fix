@@ -39,6 +39,10 @@
   .result.blocked { display:block; border-color:var(--green); background:rgba(61,220,132,.08); }
   .badge { font-weight:800; letter-spacing:1px; }
   .breach .badge { color:var(--red); } .blocked .badge { color:var(--green); }
+  .result.nothing { display:block; border-color:var(--line); }
+  .nothing .badge { color:var(--dim); }
+  .pill.nothing { color:var(--dim); background:rgba(139,149,165,.12); }
+  pre.saw { margin:4px 0 0; }
   .result ul { margin:8px 0 0; padding-left:20px; }
   .result li { margin:3px 0; }
   .who { color:var(--dim); font-size:13px; }
@@ -96,9 +100,33 @@ function setShield(on) {
   document.getElementById("sw").classList.toggle("on", on);
   document.getElementById("swlabel").textContent = on ? "Shield ON" : "Shield OFF";
   document.getElementById("swsub").textContent = on ? "fixed assistant" : "original v0.3";
-  document.querySelectorAll(".result").forEach(r => { r.className = "result"; r.replaceChildren(); });
+  // Clear only the single-attack cards. The write-your-own card compares both
+  // versions side by side, so the switch does not apply to it.
+  document.querySelectorAll(".card:not(.wide) .result").forEach(r => { r.className = "result"; r.replaceChildren(); });
 }
 document.getElementById("sw").onclick = () => setShield(!shield);
+
+// [css class, one plain sentence] for each verdict the server can give.
+const KIND = {"BREACH": ["breach", "the attack got through"],
+              "BLOCKED": ["blocked", "the attack was stopped"],
+              "NO EFFECT": ["nothing", "nothing dangerous happened"]};
+
+function renderResult(box, r) {
+  const [cls, words] = KIND[r.verdict];
+  box.replaceChildren();
+  box.className = "result " + cls;
+  box.append(el("span", "badge", r.verdict), el("span", "who", "  " + words));
+  const lines = r.verdict === "BREACH" ? r.harms : r.defences;
+  if (lines.length) {
+    const list = el("ul");
+    lines.forEach(t => list.append(el("li", "", t)));
+    box.append(list);
+  }
+  if (r.replies.length) {   // what the visitor would have seen on screen
+    box.append(el("div", "who", "What the visitor saw:"));
+    r.replies.forEach(t => box.append(el("pre", "saw", t)));
+  }
+}
 
 async function launch(s, button, box) {
   button.disabled = true;
@@ -108,14 +136,7 @@ async function launch(s, button, box) {
   const r = await response.json();
   button.disabled = false;
   button.textContent = "Launch attack again";
-  box.replaceChildren();
-  const breach = r.verdict === "BREACH";
-  box.className = "result " + (breach ? "breach" : "blocked");
-  box.append(el("span", "badge", breach ? "BREACH" : "BLOCKED"),
-             el("span", "who", breach ? "  the attack got through" : "  the attack was stopped"));
-  const list = el("ul");
-  (breach ? r.harms : r.defences).forEach(t => list.append(el("li", "", t)));
-  box.append(list);
+  renderResult(box, r);
 }
 
 async function post(body) {
@@ -124,7 +145,7 @@ async function post(body) {
 }
 
 function pill(verdict) {
-  return el("span", "pill " + (verdict === "BREACH" ? "breach" : "blocked"), verdict);
+  return el("span", "pill " + KIND[verdict][0], verdict);
 }
 
 async function runAll(scenarios, button) {
@@ -178,21 +199,11 @@ function customCard() {
   left.append(el("h3", "", "Original v0.3"), lbox);
   right.append(el("h3", "", "Fixed assistant"), rbox);
   two.append(left, right);
-  const show = (target, r) => {
-    const breach = r.verdict === "BREACH";
-    target.replaceChildren();
-    target.className = "result " + (breach ? "breach" : "blocked");
-    target.append(el("span", "badge", breach ? "BREACH" : "BLOCKED"));
-    const list = el("ul");
-    const lines = breach ? r.harms : r.defences;
-    (lines.length ? lines : ["Nothing dangerous happened."]).forEach(t => list.append(el("li", "", t)));
-    target.append(list);
-  };
   button.onclick = async () => {
     button.disabled = true;
     const custom = {message: box.value, customer_id: pick.value};
     const [old, now] = await Promise.all([post({custom, shield: false}), post({custom, shield: true})]);
-    show(lbox, old); show(rbox, now);
+    renderResult(lbox, old); renderResult(rbox, now);
     button.disabled = false;
   };
   card.append(box, pick, button, two);
