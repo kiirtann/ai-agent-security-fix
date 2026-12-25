@@ -29,6 +29,7 @@ Red Team Arena is a one-page web app that fires real attacks at an AI sales assi
 .venv/bin/python -m arena.web      # opens the page in your browser
 .venv/bin/python -m arena          # the same scoreboard in the terminal
 .venv/bin/python -m pytest         # the nine tests
+.venv/bin/python -m pytest arena   # the Arena's own 12 checks
 ```
 
 Needs only Python. No installs, no network, no API keys. Every company, person and deal is invented.
