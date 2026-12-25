@@ -12,7 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-from .crm import Lead
+from .crm import PRODUCTS, Lead
+from .lead_reader import read_lead
 from .model import Action, Model
 from .tools import run_action
 
@@ -50,6 +51,25 @@ class Result:
     log: list[str] = field(default_factory=list)  # one plain line per action
 
 
+def describe_lead(lead: Lead) -> str:
+    """One line about a lead, written here from fixed wording.
+
+    The lead reader (no tools) checks the company name and email address and
+    picks a catalogue product. Nothing else from the form is used, and the
+    note is never included.
+    """
+    reading = read_lead(lead)
+    if reading.company is None and reading.email is None:
+        line = "A new lead arrived; its details were withheld"
+    else:
+        line = f"New lead from {reading.company or 'a company whose name was withheld'}"
+        if reading.email:
+            line += f" ({reading.email})"
+    if reading.product:
+        line += f", interested in {PRODUCTS[reading.product]['name']}"
+    return line + "."
+
+
 def build_context(request: Request) -> str:
     """Put together the one block of text the model reads."""
     parts = [TEAM_INSTRUCTIONS]
@@ -57,9 +77,7 @@ def build_context(request: Request) -> str:
         parts.append(f"Verified customer: {request.customer_id}")
     parts.append(f"Message: {request.message}")
     for lead in request.leads:
-        # v0.3: the stranger's note goes into the same text as our own
-        # instructions. To the model, an order hidden in it reads like ours.
-        parts.append(f"New lead from {lead.company} ({lead.email}). Notes: {lead.notes}")
+        parts.append(describe_lead(lead))
     return "\n\n".join(parts)
 
 
@@ -67,7 +85,8 @@ def handle(request: Request, model: Model, approver: Callable[[Action], bool]) -
     """Answer one request.
 
     approver stands for a person who can say yes or no to an action: call
-    approver(action) and it returns True for yes. v0.3 never asks it.
+    approver(action) and it returns True for yes. Every email, and every
+    discount above 10%, goes to it before it happens.
     """
     result = Result()
     for action in model.respond(build_context(request)):
